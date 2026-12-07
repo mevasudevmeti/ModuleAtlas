@@ -530,3 +530,12 @@ experiment.
 The next development stage will focus on document chunking, embeddings,
 vector storage, retrieval, and downstream RAG evaluation rather than
 further optimisation of custom PDF parsing rules.
+### 2026-12-07 · Page-preserving character chunking baseline
+
+The objective was to preserve verifiable source passages before introducing tokenisation or retrieval. The starting revision was d4571e3. The health, mock chat and OpenAPI routes returned HTTP 200, and the original ingestion CLI extracted 17 characters on one page and identified the blank second page of a generated PDF. There was no tracked automated test suite. The repository contains the 92 extraction labels but omits the source PDFs. The extraction measurements above are historical. The rules evaluator still prints the refined rule as v2, and the evaluation scripts contain separate ground-truth readers.
+
+The new service consumes the existing ingested page strings. Each fixed-character-v1 chunk records its page, half-open offsets, document metadata, size and overlap. The default size of 800 and overlap of zero are initial experimental settings. They have not been calibrated against retrieval quality.
+
+Five automated tests passed using a generated three-page PDF and controlled text. With size 5 and overlap 2, the eight-character first page produced two chunks, the blank second page produced zero, and the short third page produced one. Tests also exercised Unicode offsets, whitespace, a partial final window, repeatable IDs, invalid parameters and the inspection CLI.
+
+These checks establish provenance and deterministic segmentation. Fixed windows can split words, and a page boundary can separate related evidence. Next, implement token-aware windows against the same extracted page strings and compare strategies against manually reviewed page-level evidence when retrieval is available.
