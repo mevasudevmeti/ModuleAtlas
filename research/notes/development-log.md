@@ -539,3 +539,20 @@ The new service consumes the existing ingested page strings. Each fixed-characte
 Five automated tests passed using a generated three-page PDF and controlled text. With size 5 and overlap 2, the eight-character first page produced two chunks, the blank second page produced zero, and the short third page produced one. Tests also exercised Unicode offsets, whitespace, a partial final window, repeatable IDs, invalid parameters and the inspection CLI.
 
 These checks establish provenance and deterministic segmentation. Fixed windows can split words, and a page boundary can separate related evidence. Next, implement token-aware windows against the same extracted page strings and compare strategies against manually reviewed page-level evidence when retrieval is available.
+
+### 2026-12-17 · Token-aware chunking and lecture verification
+
+The objective was to bound embedding inputs while preserving exact page citations. The fixed-token-v1 strategy uses the all-MiniLM-L6-v2 tokenizer at revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41 with tokenizers 0.22.2. Automatic padding and truncation are disabled. Each source slice is encoded again to check its standalone size.
+
+Local verification used the 18 pages of L4_W5_Connectivity.pdf (2,569 extracted characters). I compared CLI output with a separate ingestion and service run, checked each source slice, verified continuous page coverage and counted tokens with the cached tokenizer. All checks passed. The 800-character baseline reproduced its original chunk IDs.
+
+| Strategy | Size | Overlap | Chunks | Total content tokens including overlap |
+|---|---:|---:|---:|---:|
+| Character | 800 | 0 | 18 | 492 |
+| Token | 128 | 0 | 18 | 492 |
+| Token | 32 | 0 | 25 | 492 |
+| Token | 32 | 8 | 27 | 564 |
+
+The longest page contained 62 tokens. At size 32, overlap added 72 tokens (14.6%) and two chunks. Seven pages had fewer than 50 extracted characters. A tokenizer cannot recover visual relationships missing from native text. No retrieval scores were measured.
+
+Nine offline tests passed. A separate synthetic 800-token page yielded four windows at size 254, reconstructed exactly and reached 256 tokens including special tokens. Next, use the same model revision for local document and query embeddings and check for truncation before inference.

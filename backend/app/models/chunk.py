@@ -16,3 +16,5 @@ class DocumentChunk(BaseModel):
     strategy: str
     chunk_size: int
     overlap: int
+    tokenizer_id: str | None = None
+    token_count: int | None = None
