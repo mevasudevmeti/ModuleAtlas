@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.chunk import DocumentChunk
 from app.models.document import IngestedDocument
-from app.services.token_chunking import TOKENIZER_ID, token_windows
+from app.services.minilm import TOKENIZER_ID
+from app.services.token_chunking import token_windows
 
 
 class WindowConfig(BaseModel):

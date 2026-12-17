@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,9 @@ class Settings(BaseSettings):
     environment: str = "local"
 
     llm_provider: str = "mock"
+
+    embedding_provider: str = "local"
+    embedding_batch_size: int = Field(default=16, gt=0)
 
     aws_region: str = "eu-north-1"
     aws_profile: str = "moduleatlas"

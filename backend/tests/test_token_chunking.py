@@ -8,7 +8,7 @@ from tokenizers.pre_tokenizers import Whitespace
 
 from app.models.document import DocumentMetadata, DocumentPage, IngestedDocument
 from app.services.document_chunking import TokenChunkingConfig, chunk_document
-from app.services.token_chunking import TOKENIZER_ID
+from app.services.minilm import TOKENIZER_ID
 
 
 class TokenChunkingTests(unittest.TestCase):

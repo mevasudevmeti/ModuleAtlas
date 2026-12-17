@@ -556,3 +556,13 @@ Local verification used the 18 pages of L4_W5_Connectivity.pdf (2,569 extracted 
 The longest page contained 62 tokens. At size 32, overlap added 72 tokens (14.6%) and two chunks. Seven pages had fewer than 50 extracted characters. A tokenizer cannot recover visual relationships missing from native text. No retrieval scores were measured.
 
 Nine offline tests passed. A separate synthetic 800-token page yielded four windows at size 254, reconstructed exactly and reached 256 tokens including special tokens. Next, use the same model revision for local document and query embeddings and check for truncation before inference.
+
+### 2026-12-17 · Local document and query embeddings
+
+The objective was to produce comparable query and passage vectors locally without silent truncation. FastEmbed 0.10.0 ran the original sentence-transformers/all-MiniLM-L6-v2 ONNX export at revision 1110a243fdf4706b3f48f1d95db1a4f5529b4d41. Its tokenizer is shared with the Phase 2 length checks. Both input types use mean pooling, L2 normalization and 384 dimensions. The local CPU provider used two threads and a batch size of 16.
+
+The offline inspector processed 18 default token chunks from L4_W5_Connectivity.pdf and the query “What is a star topology?”. After one warm-up per input type, five repetitions gave median times of 1.59 ms for one query and 43.05 ms for all 18 passages. Timing includes FastEmbed encoding and list conversion. It excludes downloads, model loading, PDF processing and preliminary token validation. These measurements describe one local run on Apple silicon.
+
+All 18 passage vectors had unit length within 0.00001. Comparing each batch result with an individual encoding of its source gave a maximum Euclidean distance of 0.000000822. All 14 tests passed with the offline integration test enabled, including acceptance of 254 content tokens and rejection of 255. Health and mock chat smoke tests also passed.
+
+This verifies vector generation and alignment. Retrieval relevance remains unmeasured. Phase 4 will persist vectors with their source chunk IDs, model revision, dimensions and preprocessing configuration in PostgreSQL with pgvector.

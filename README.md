@@ -40,3 +40,28 @@ HF_HUB_OFFLINE=1 uv run --offline python -m scripts.inspect_chunks "/path/to/lec
 Use `--strategy character` for the original default. With `--strategy token`, size and overlap count WordPiece tokens. The default is 128 content tokens with zero overlap. Valid sizes are 1–254, reserving two of MiniLM's 256 positions for special tokens. Overlap must be nonnegative and smaller than the size.
 
 Each fixed-token-v1 chunk records the tokenizer revision and its standalone content-token count. Offsets still refer to the extracted page string. Spaces between windows belong to the preceding excerpt. A word fragment can tokenize differently in isolation, so the service checks the final count and shortens a window if needed. Overlap uses the previous window's trailing token positions and may shrink to ensure forward progress. Blank pages and pages with no encodable tokens yield no chunks.
+
+## Local embeddings
+
+From the backend directory, run `uv sync --locked` and then the inspector. The first run downloads the pinned MiniLM tokenizer, configuration and ONNX weights (about 90 MB) to the Hugging Face cache. PDF text and queries stay on the machine.
+
+```sh
+uv run python -m scripts.inspect_embeddings "/path/to/lecture.pdf" --query "What is a star topology?"
+HF_HUB_OFFLINE=1 RUN_LOCAL_EMBEDDINGS=1 uv run --offline python -m unittest discover -s tests -v
+```
+
+The inspector uses 128-token chunks without overlap. It prints vector counts, dimensions, model revision, preprocessing and timings. Vectors are held in memory. The offline test command enables the real-model integration test. The default test suite uses mocks for embeddings.
+
+The factory reads `EMBEDDING_PROVIDER=local` and `EMBEDDING_BATCH_SIZE=16` from settings. FastEmbed runs all-MiniLM-L6-v2 on CPU with mean pooling and L2 normalization. Use the same service for queries and documents.
+
+```python
+from app.services.embeddings.factory import create_embedding_service
+
+service = create_embedding_service()
+query_vector = service.embed("What is a star topology?").vectors[0]
+passages = service.embed_batch([chunk.text for chunk in chunks])
+for chunk, vector in zip(chunks, passages.vectors, strict=True):
+    print(chunk.chunk_id, len(vector))
+```
+
+Each vector has 384 components. The service rejects blank inputs and sequences exceeding 254 content tokens. A batch retains input order. Its latency covers FastEmbed encoding and conversion to Python lists, excluding model loading and preliminary length checks. The latency applies to the entire call, including any internal batches.
