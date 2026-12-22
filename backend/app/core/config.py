@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     embedding_provider: str = "local"
     embedding_batch_size: int = Field(default=16, gt=0)
 
+    database_url: str = "postgresql://moduleatlas:moduleatlas-local@127.0.0.1:5433/moduleatlas"
+
     aws_region: str = "eu-north-1"
     aws_profile: str = "moduleatlas"
 

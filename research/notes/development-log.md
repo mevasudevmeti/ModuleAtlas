@@ -566,3 +566,13 @@ The offline inspector processed 18 default token chunks from L4_W5_Connectivity.
 All 18 passage vectors had unit length within 0.00001. Comparing each batch result with an individual encoding of its source gave a maximum Euclidean distance of 0.000000822. All 14 tests passed with the offline integration test enabled, including acceptance of 254 content tokens and rejection of 255. Health and mock chat smoke tests also passed.
 
 This verifies vector generation and alignment. Retrieval relevance remains unmeasured. Phase 4 will persist vectors with their source chunk IDs, model revision, dimensions and preprocessing configuration in PostgreSQL with pgvector.
+
+### 2026-12-22 · Persistent storage and exact vector search
+
+The objective was to verify that locally generated embeddings survive a database restart with source provenance intact. The baseline uses PostgreSQL 17, pgvector 0.8.1, a Docker named volume and exact cosine distance. Each fingerprint has one active configuration. Model name, revision, dimensions and preprocessing jointly identify the search space.
+
+The local connectivity lecture used the Phase 3 MiniLM revision, 128-token windows and zero overlap. The module label Smart Systems and week 5 were inferred from the title slide and filename. The initial write inserted 18 chunks and 18 vectors of 384 dimensions. After restarting the database container the fingerprint was present, a repeat save returned duplicate and all 18 retrieved chunks matched the original objects. No source PDF or vector dump was added to Git.
+
+For the smoke query “What is a star topology?”, the first three pages were 15, 16 and 17 with cosine similarities of 0.8457, 0.4782 and 0.3884 before and after restart. Page 15 contains only the extracted title. This single query checks persistence and ranking consistency. It does not establish retrieval quality or answerability.
+
+Four integration tests used temporary schemas and synthetic PDFs. They covered concurrent duplicate writes, deletion and re-ingestion, configuration isolation, exact ordering, invalid provenance and rollback after a failed replacement. The next milestone is to orchestrate ingestion in a repeatable CLI with processing status and timings.

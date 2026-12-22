@@ -65,3 +65,50 @@ for chunk, vector in zip(chunks, passages.vectors, strict=True):
 ```
 
 Each vector has 384 components. The service rejects blank inputs and sequences exceeding 254 content tokens. A batch retains input order. Its latency covers FastEmbed encoding and conversion to Python lists, excluding model loading and preliminary length checks. The latency applies to the entire call, including any internal batches.
+
+## PostgreSQL and pgvector
+
+Start Docker Desktop and run these commands from the repository root.
+
+```sh
+docker compose up -d --wait db
+cd backend
+uv sync --locked
+uv run python -m scripts.migrate
+RUN_DB_TESTS=1 uv run python -m unittest discover -s tests -v
+```
+
+Compose starts PostgreSQL 17 with pgvector 0.8.1 on 127.0.0.1 port 5433. Its named volume retains data across restarts. Run `docker compose stop db` to stop it. The local development defaults match the DATABASE_URL in backend/.env.example. To customise a fresh instance, set POSTGRES_PORT and POSTGRES_PASSWORD in the Compose environment and update DATABASE_URL in backend/.env accordingly. Each numbered SQL migration runs once. Add a new migration when changing a deployed schema.
+
+The integration tests create and remove randomly named schemas in the configured local database. The complete suite with cached MiniLM weights runs with `RUN_DB_TESTS=1 RUN_LOCAL_EMBEDDINGS=1 HF_HUB_OFFLINE=1 uv run --offline python -m unittest discover -s tests -v`.
+
+### Storage service
+
+From the backend directory, the following Python example stores a lecture and prints the three closest passages by exact cosine similarity.
+
+```python
+from pathlib import Path
+from app.models.document import DocumentMetadata
+from app.services.document_ingestion import DocumentIngestionService
+from app.services.document_chunking import TokenChunkingConfig, chunk_document
+from app.services.embeddings.factory import create_embedding_service
+from app.services.knowledge_store import KnowledgeStore
+
+document = DocumentIngestionService().ingest_pdf(
+    Path("/path/to/lecture.pdf"),
+    DocumentMetadata(module="Smart Systems", week="5", document_type="slides"),
+)
+store = KnowledgeStore()
+encoder = create_embedding_service()
+if not store.contains(document.document_id):
+    chunks = chunk_document(document, TokenChunkingConfig())
+    batch = encoder.embed_batch([chunk.text for chunk in chunks])
+    print(store.save(document, chunks, batch))
+
+for hit in store.search(encoder.embed("What is a star topology?"), top_k=3):
+    print(hit.chunk.filename, hit.chunk.page_number, hit.score, hit.chunk.text)
+```
+
+The store keeps one active chunk set per SHA-256 fingerprint. It retains the first filename when identical bytes are renamed. Concurrent writes for the same fingerprint are serialized. An identical save returns `duplicate`. Use `store.save(document, chunks, batch, replace=True)` to atomically replace a previous configuration. A failed replacement rolls back. Calling `store.delete(document.document_id)` removes the document and its chunks and vectors.
+
+The database stores extracted passages, source metadata and vectors locally. Search matches the model name, revision, dimensions and preprocessing before ranking. Metadata indexes narrow the candidates. Exact search scans compatible vectors and breaks ties by chunk ID. Approximate indexing is deferred until retrieval evaluation warrants it.
