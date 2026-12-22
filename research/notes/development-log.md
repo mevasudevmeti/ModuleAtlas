@@ -576,3 +576,11 @@ The local connectivity lecture used the Phase 3 MiniLM revision, 128-token windo
 For the smoke query “What is a star topology?”, the first three pages were 15, 16 and 17 with cosine similarities of 0.8457, 0.4782 and 0.3884 before and after restart. Page 15 contains only the extracted title. This single query checks persistence and ranking consistency. It does not establish retrieval quality or answerability.
 
 Four integration tests used temporary schemas and synthetic PDFs. They covered concurrent duplicate writes, deletion and re-ingestion, configuration isolation, exact ordering, invalid provenance and rollback after a failed replacement. The next milestone is to orchestrate ingestion in a repeatable CLI with processing status and timings.
+
+### 2026-12-22 · End-to-end PDF ingestion
+
+The objective was to exercise a single local ingestion path from CLI and multipart upload through extraction, token chunking, MiniLM and transactional storage. The service compares metadata, ordered chunk IDs and embedding configuration before inference. The store repeats the comparison under a fingerprint lock when saving. This protects concurrent writes while keeping model execution outside the transaction.
+
+The CLI recognised the existing connectivity lecture as a duplicate and generated zero vectors. An independent FastAPI TestClient run in a temporary PostgreSQL schema used Smart Systems, week 5, document type slides, 128 content tokens, zero overlap and the pinned Phase 3 MiniLM revision. The first upload indexed 18 pages as 18 chunks and generated 18 vectors of 384 dimensions. Service time was 713.63 ms including 39.43 ms for embedding. The repeat took 493.39 ms and skipped inference. A database count confirmed one document and 18 vectors. These are individual observations excluding upload staging, with model assets already cached. Re-extraction and chunking still cost time on retries.
+
+All 21 tests passed with the database and real model enabled. Synthetic PDF tests covered changed metadata and window settings, explicit replacement, preserved state after failed inference, invalid uploads, blank and encrypted PDFs and temporary file cleanup. Health and mock chat also passed. The next milestone is to compare lexical and vector retrieval through a search API with source filters.

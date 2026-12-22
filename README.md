@@ -1,6 +1,6 @@
 # ModuleAtlas
 
-ModuleAtlas is an MSc project investigating academic knowledge retrieval and source citation. The local FastAPI backend provides a health endpoint and mock chat. Offline Python services extract native PDF text and produce page-preserving chunks for future retrieval experiments.
+ModuleAtlas is an MSc project investigating academic knowledge retrieval and source citation. The local FastAPI backend provides PDF indexing, health checks and mock chat. A shared CLI and API pipeline extracts native text, creates page-preserving token chunks and saves MiniLM embeddings in PostgreSQL.
 
 ## Local setup
 
@@ -82,32 +82,36 @@ Compose starts PostgreSQL 17 with pgvector 0.8.1 on 127.0.0.1 port 5433. Its nam
 
 The integration tests create and remove randomly named schemas in the configured local database. The complete suite with cached MiniLM weights runs with `RUN_DB_TESTS=1 RUN_LOCAL_EMBEDDINGS=1 HF_HUB_OFFLINE=1 uv run --offline python -m unittest discover -s tests -v`.
 
+## Index a PDF
+
+After starting the database and applying migrations, run this command from the backend directory. Substitute your own PDF path and metadata.
+
+```sh
+uv run python -m scripts.index_pdf "/path/to/lecture.pdf" --module "Smart Systems" --week 5 --document-type slides
+```
+
+The equivalent upload is available through Swagger at http://127.0.0.1:8000/docs after starting the API with `uv run uvicorn app.main:app`. From another terminal run
+
+```sh
+curl -F "file=@/path/to/lecture.pdf" -F "module=Smart Systems" -F "week=5" -F "document_type=slides" http://127.0.0.1:8000/api/v1/documents
+```
+
+Both commands wait for completion and return JSON with status, fingerprint, filename, page and chunk counts, generated embeddings, model revision, dimensions and timings. Total processing time starts at local file validation and excludes HTTP transfer and upload staging. The server removes temporary files after processing. Use `scripts.ingest_pdf` for extraction diagnostics without storage.
+
+| CLI option | Multipart field | Default |
+|---|---|---|
+| --module, --week, --title, --document-type | module, week, title, document_type | Unset |
+| --chunk-size | chunk_size | 128 content tokens (1–254) |
+| --overlap | overlap | 0, smaller than chunk size |
+| --replace | replace | false |
+
+A repeat with identical metadata, chunk IDs and model configuration returns `duplicate` and skips inference. The pipeline still extracts and chunks the PDF to verify those IDs. Concurrent first imports can both compute embeddings, but the transaction commits one copy. Changes to metadata or configuration require explicit replacement. Supply all desired metadata when replacing, since omitted fields become unset. New PDF bytes create a new fingerprint.
+
+The CLI exits nonzero on failure. The API returns HTTP 409 for conflicts, 422 for invalid PDFs, missing native text or invalid options, and 503 for unavailable storage or model resources.
+
 ### Storage service
 
-From the backend directory, the following Python example stores a lecture and prints the three closest passages by exact cosine similarity.
-
-```python
-from pathlib import Path
-from app.models.document import DocumentMetadata
-from app.services.document_ingestion import DocumentIngestionService
-from app.services.document_chunking import TokenChunkingConfig, chunk_document
-from app.services.embeddings.factory import create_embedding_service
-from app.services.knowledge_store import KnowledgeStore
-
-document = DocumentIngestionService().ingest_pdf(
-    Path("/path/to/lecture.pdf"),
-    DocumentMetadata(module="Smart Systems", week="5", document_type="slides"),
-)
-store = KnowledgeStore()
-encoder = create_embedding_service()
-if not store.contains(document.document_id):
-    chunks = chunk_document(document, TokenChunkingConfig())
-    batch = encoder.embed_batch([chunk.text for chunk in chunks])
-    print(store.save(document, chunks, batch))
-
-for hit in store.search(encoder.embed("What is a star topology?"), top_k=3):
-    print(hit.chunk.filename, hit.chunk.page_number, hit.score, hit.chunk.text)
-```
+Use `store.search(encoder.embed(question), top_k=3)` with an instance of the store and the embedding provider to obtain ranked passages with source offsets.
 
 The store keeps one active chunk set per SHA-256 fingerprint. It retains the first filename when identical bytes are renamed. Concurrent writes for the same fingerprint are serialized. An identical save returns `duplicate`. Use `store.save(document, chunks, batch, replace=True)` to atomically replace a previous configuration. A failed replacement rolls back. Calling `store.delete(document.document_id)` removes the document and its chunks and vectors.
 

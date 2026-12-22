@@ -4,6 +4,14 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class EmbeddingProfile:
+    model: str
+    revision: str
+    dimensions: int
+    preprocessing: dict[str, str | int | bool]
+
+
+@dataclass(frozen=True)
 class EmbeddingResult:
     vectors: list[list[float]]
     model: str
@@ -14,6 +22,7 @@ class EmbeddingResult:
 
 
 class EmbeddingService(ABC):
+    profile: EmbeddingProfile
     def embed(self, text: str) -> EmbeddingResult:
         """Encode a single query or passage using the same pipeline as a batch."""
         return self.embed_batch([text])

@@ -11,7 +11,7 @@ from psycopg.types.json import Jsonb
 from app.core.config import get_settings
 from app.models.chunk import DocumentChunk
 from app.models.document import IngestedDocument
-from app.services.embeddings.base import EmbeddingResult
+from app.services.embeddings.base import EmbeddingProfile, EmbeddingResult
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class SearchHit:
     score: float
 
 
-def _model_key(result: EmbeddingResult) -> tuple:
+def _model_key(result: EmbeddingResult | EmbeddingProfile) -> tuple:
     return result.model, result.revision, result.dimensions, Jsonb(result.preprocessing)
 
 
@@ -29,9 +29,47 @@ def _lock_document(conn: psycopg.Connection, document_id: str) -> None:
     conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", (document_id,))
 
 
+class DocumentConflict(ValueError):
+    pass
+
+
+def _stored_signature(
+    conn: psycopg.Connection, document_id: str, profile: EmbeddingProfile | EmbeddingResult
+) -> tuple | None:
+    return conn.execute("""
+        SELECT d.module, d.week, d.title, d.document_type,
+               array_agg(c.chunk_id ORDER BY c.chunk_index),
+               bool_and(m.model = %s AND m.revision = %s AND m.dimensions = %s
+                        AND m.preprocessing = %s)
+        FROM documents d JOIN chunks c USING (document_id)
+        JOIN embeddings e USING (chunk_id)
+        JOIN embedding_models m ON m.id = e.model_id
+        WHERE d.document_id = %s GROUP BY d.document_id
+    """, (*_model_key(profile), document_id)).fetchone()
+
+
+def _matches(existing: tuple | None, document: IngestedDocument, chunks: list[DocumentChunk]) -> bool:
+    if existing is None:
+        return False
+    meta = document.metadata
+    metadata = (meta.module, meta.week, meta.title, meta.document_type)
+    if existing != (*metadata, [c.chunk_id for c in chunks], True):
+        raise DocumentConflict(
+            "Document already indexed with different settings or metadata. Use replace to update it."
+        )
+    return True
+
+
 class KnowledgeStore:
     def __init__(self, database_url: str | None = None):
         self.database_url = database_url or get_settings().database_url
+
+    def is_duplicate(
+        self, document: IngestedDocument, chunks: list[DocumentChunk], profile: EmbeddingProfile
+    ) -> bool:
+        with psycopg.connect(self.database_url) as conn:
+            existing = _stored_signature(conn, document.document_id, profile)
+        return _matches(existing, document, chunks)
 
     def contains(self, document_id: str) -> bool:
         with psycopg.connect(self.database_url) as conn:
@@ -75,22 +113,11 @@ class KnowledgeStore:
         with psycopg.connect(self.database_url) as conn:
             register_vector(conn)
             _lock_document(conn, document.document_id)
-            existing = conn.execute("""
-                SELECT d.module, d.week, d.title, d.document_type,
-                       array_agg(c.chunk_id ORDER BY c.chunk_index),
-                       bool_and(m.model = %s AND m.revision = %s AND m.dimensions = %s
-                                AND m.preprocessing = %s)
-                FROM documents d JOIN chunks c USING (document_id)
-                JOIN embeddings e USING (chunk_id)
-                JOIN embedding_models m ON m.id = e.model_id
-                WHERE d.document_id = %s GROUP BY d.document_id
-            """, (*_model_key(result), document.document_id)).fetchone()
+            existing = _stored_signature(conn, document.document_id, result)
             meta = document.metadata
             metadata = (meta.module, meta.week, meta.title, meta.document_type)
-            if existing and not replace:
-                if existing == (*metadata, [c.chunk_id for c in chunks], True):
-                    return "duplicate"
-                raise ValueError("Fingerprint already stored with different data. Use replace=True.")
+            if not replace and _matches(existing, document, chunks):
+                return "duplicate"
             if existing:
                 conn.execute("DELETE FROM documents WHERE document_id = %s", (document.document_id,))
             if meta.module is not None:

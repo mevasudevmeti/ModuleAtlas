@@ -8,7 +8,7 @@ from fastembed import TextEmbedding
 from fastembed.common.model_description import ModelSource, PoolingType
 from huggingface_hub import hf_hub_download
 
-from app.services.embeddings.base import EmbeddingResult, EmbeddingService
+from app.services.embeddings.base import EmbeddingProfile, EmbeddingResult, EmbeddingService
 from app.services.minilm import MODEL_ID, REVISION, TOKENIZER_ID, load_tokenizer
 
 DIMENSIONS = 384
@@ -40,6 +40,19 @@ def load_model() -> TextEmbedding:
 
 
 class LocalEmbeddingService(EmbeddingService):
+    profile = EmbeddingProfile(
+        model=MODEL_ID,
+        revision=REVISION,
+        dimensions=DIMENSIONS,
+        preprocessing={
+            "tokenizer": TOKENIZER_ID,
+            "max_tokens": MAX_TOKENS,
+            "truncation": False,
+            "pooling": "mean",
+            "normalized": True,
+        },
+    )
+
     def __init__(self, batch_size: int = 16):
         if batch_size < 1:
             raise ValueError("batch_size must be positive")
@@ -85,15 +98,9 @@ class LocalEmbeddingService(EmbeddingService):
 
         return EmbeddingResult(
             vectors=vectors,
-            model=MODEL_ID,
-            revision=REVISION,
-            dimensions=DIMENSIONS,
+            model=self.profile.model,
+            revision=self.profile.revision,
+            dimensions=self.profile.dimensions,
             latency_ms=latency_ms,
-            preprocessing={
-                "tokenizer": TOKENIZER_ID,
-                "max_tokens": MAX_TOKENS,
-                "truncation": False,
-                "pooling": "mean",
-                "normalized": True,
-            },
+            preprocessing=self.profile.preprocessing.copy(),
         )
