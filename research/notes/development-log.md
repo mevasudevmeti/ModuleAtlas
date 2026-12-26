@@ -584,3 +584,19 @@ The objective was to exercise a single local ingestion path from CLI and multipa
 The CLI recognised the existing connectivity lecture as a duplicate and generated zero vectors. An independent FastAPI TestClient run in a temporary PostgreSQL schema used Smart Systems, week 5, document type slides, 128 content tokens, zero overlap and the pinned Phase 3 MiniLM revision. The first upload indexed 18 pages as 18 chunks and generated 18 vectors of 384 dimensions. Service time was 713.63 ms including 39.43 ms for embedding. The repeat took 493.39 ms and skipped inference. A database count confirmed one document and 18 vectors. These are individual observations excluding upload staging, with model assets already cached. Re-extraction and chunking still cost time on retries.
 
 All 21 tests passed with the database and real model enabled. Synthetic PDF tests covered changed metadata and window settings, explicit replacement, preserved state after failed inference, invalid uploads, blank and encrypted PDFs and temporary file cleanup. Health and mock chat also passed. The next milestone is to compare lexical and vector retrieval through a search API with source filters.
+
+### 2026-12-26 · Keyword, vector and hybrid retrieval
+
+The objective was to expose independently selectable retrieval baselines with shared filters and source provenance. PostgreSQL English full-text search uses plainto_tsquery and ts_rank_cd with a GIN expression index. Exact cosine ranking retains embedding compatibility checks. Reciprocal Rank Fusion combines one-based positions because the raw lexical and cosine scores have different scales. Initial settings were a rank constant of 60 and a minimum candidate depth of 50 per method. These settings have not been tuned.
+
+The smoke query “What is a star topology?” used POST /api/v1/search through FastAPI TestClient on the local Smart Systems week 5 lecture, with 18 MiniLM vectors and top_k 3. After one warm-up per method, five requests per method gave identical page order within each method. The median service times include database connection and applicable query encoding.
+
+| Method | Pages in order | Median ms |
+|---|---|---:|
+| Keyword | 17, 15 | 6.09 |
+| Vector | 15, 16, 17 | 9.11 |
+| Hybrid | 15, 17, 16 | 10.17 |
+
+Keyword search matched two passages. Page 15 ranked second lexically and first by cosine, yielding a fused score of 1/62 + 1/61. The available native text on that slide is just the title. These are engineering checks on one previously seen example. No relevance labels or comparative quality conclusions were derived. The next milestone is to prepare manually reviewed page-level evidence for separate development and holdout retrieval evaluation.
+
+All 25 tests passed with local PostgreSQL and the cached model enabled. Coverage includes independent keyword execution, deterministic fusion, deduplication, filter combinations, invalid requests, empty results, embedding isolation and existing ingestion behaviour.

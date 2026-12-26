@@ -98,3 +98,35 @@ class KnowledgeStoreTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.store.save(self.doc, self.chunks, self.batch)
         self.assertFalse(self.store.contains(self.doc.document_id))
+
+    def test_search_api_filters_before_ranking(self):
+        from unittest.mock import patch
+
+        from fastapi.testclient import TestClient
+
+        from app.main import app
+
+        self.store.save(self.doc, self.chunks, self.batch)
+        other = self.document("second second second")
+        other.metadata = DocumentMetadata(module="Other", week="6")
+        self.store.save(other, chunk_document(other), self.batch)
+        with TestClient(app) as client, patch(
+            "app.services.retrieval.KnowledgeStore", return_value=self.store
+        ), patch("app.services.retrieval.create_embedding_service") as factory:
+            factory.return_value.embed.return_value = self.query
+            for strategy in ("keyword", "vector", "hybrid"):
+                def search(**filters):
+                    response = client.post("/api/v1/search", json={
+                        "query": "second", "strategy": strategy, "top_k": 1, **filters,
+                    })
+                    self.assertEqual(response.status_code, 200, response.text)
+                    return response.json()["results"]
+
+                for filters in ({"module": "Networks"}, {"week": "5"},
+                                {"document_id": self.doc.document_id}):
+                    results = search(**filters)
+                    self.assertEqual(len(results), 1)
+                    self.assertEqual(results[0]["chunk"], self.chunks[1].model_dump())
+                self.assertEqual(search(module="Networks", week="6"), [])
+                self.assertEqual(search(module="Networks' OR TRUE --"), [])
+            self.assertEqual(client.post("/api/v1/search", json={"query": "the is"}).json()["results"], [])

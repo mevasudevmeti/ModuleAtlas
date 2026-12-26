@@ -116,3 +116,25 @@ Use `store.search(encoder.embed(question), top_k=3)` with an instance of the sto
 The store keeps one active chunk set per SHA-256 fingerprint. It retains the first filename when identical bytes are renamed. Concurrent writes for the same fingerprint are serialized. An identical save returns `duplicate`. Use `store.save(document, chunks, batch, replace=True)` to atomically replace a previous configuration. A failed replacement rolls back. Calling `store.delete(document.document_id)` removes the document and its chunks and vectors.
 
 The database stores extracted passages, source metadata and vectors locally. Search matches the model name, revision, dimensions and preprocessing before ranking. Metadata indexes narrow the candidates. Exact search scans compatible vectors and breaks ties by chunk ID. Approximate indexing is deferred until retrieval evaluation warrants it.
+
+## Search indexed documents
+
+From the backend directory, apply `uv run python -m scripts.migrate` to add the keyword index to existing chunks. Start `uv run uvicorn app.main:app` and try POST /api/v1/search in Swagger or from a second terminal.
+
+```sh
+curl -sS http://127.0.0.1:8000/api/v1/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"What is a star topology?","strategy":"hybrid","top_k":3,"module":"Smart Systems","week":"5"}'
+```
+
+Omit the optional filters to search across the library. Module, week and document_id (the lowercase SHA-256 fingerprint) are exact matches applied together before ranking. The default top_k is 5, with a permitted range of 1–100. Query text must contain 1–2,000 characters after trimming. Modes that embed the query also enforce MiniLM's 254-content-token limit.
+
+| Strategy | Ranking | Score |
+|---|---|---|
+| keyword (default) | PostgreSQL English full-text search, requiring all surviving terms | Cover density from ts_rank_cd |
+| vector | Exact pgvector search within the query model's compatible embedding space | Cosine similarity |
+| hybrid | Reciprocal Rank Fusion over both rankings in one database snapshot | Sum of 1 / (60 + rank) for each list containing the chunk |
+
+Hybrid considers up to max(50, top_k) candidates per method. It merges duplicate chunk IDs and returns each contributing rank. Equal scores use ascending chunk ID for reproducibility. Keyword search works without loading MiniLM. English stemming and stop-word removal can yield an empty keyword result. Vector search can return weak matches even for unrelated queries.
+
+Each result includes rank, score and the source chunk with its text, filename, one-based page, metadata and character offsets. Scores have different meanings across methods. The response reports service latency including query encoding, database connection, search and fusion, excluding HTTP transfer. Where applicable it also reports the model revision and embedding time. Search returns passages without generating an answer.

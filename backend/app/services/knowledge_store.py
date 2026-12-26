@@ -5,12 +5,14 @@ from typing import Literal
 import psycopg
 from pgvector import Vector
 from pgvector.psycopg import register_vector
+from psycopg import sql
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from app.core.config import get_settings
 from app.models.chunk import DocumentChunk
 from app.models.document import IngestedDocument
+from app.schemas.search import SearchFilters
 from app.services.embeddings.base import EmbeddingProfile, EmbeddingResult
 
 
@@ -155,27 +157,70 @@ class KnowledgeStore:
             return "replaced" if existing else "inserted"
 
     def search(self, query: EmbeddingResult, top_k: int = 5) -> list[SearchHit]:
-        if top_k < 1 or len(query.vectors) != 1:
-            raise ValueError("Search requires one query vector and a positive top_k")
-        vector = query.vectors[0]
-        if len(vector) != query.dimensions or not any(vector) or not all(map(isfinite, vector)):
-            raise ValueError("Query must be a finite, nonzero vector of the declared dimension")
+        """Preserve the original exact cosine search entry point."""
+        _, hits = self.candidates(
+            keywords=None, embedding=query, filters=SearchFilters(), limit=top_k
+        )
+        return hits
+
+    def candidates(
+        self,
+        *,
+        keywords: str | None,
+        embedding: EmbeddingResult | None,
+        filters: SearchFilters,
+        limit: int,
+    ) -> tuple[list[SearchHit], list[SearchHit]]:
+        """Read both rankings from the same snapshot during concurrent ingestion."""
+        if limit < 1 or (keywords is None and embedding is None):
+            raise ValueError("Provide a query and a positive candidate limit")
+        if embedding is not None:
+            if len(embedding.vectors) != 1:
+                raise ValueError("Search requires one query vector")
+            vector = embedding.vectors[0]
+            if len(vector) != embedding.dimensions or not any(vector) or not all(map(isfinite, vector)):
+                raise ValueError("Query must be a finite, nonzero vector of the declared dimension")
+
+        values = filters.model_dump(include={"module", "week", "document_id"}, exclude_none=True)
+        predicates = [
+            sql.SQL(" AND d.{} = %s").format(sql.Identifier(field)) for field in values
+        ]
+        statement = sql.SQL("""
+            SELECT c.chunk_id, c.document_id, c.chunk_index, c.page_number,
+                   c.start_char, c.end_char, c.content AS text, c.strategy,
+                   c.chunk_size, c.overlap, c.tokenizer_id, c.token_count, d.filename,
+                   jsonb_build_object('module', d.module, 'week', d.week,
+                       'title', d.title, 'document_type', d.document_type) AS metadata,
+                   {score} AS score
+            FROM chunks c JOIN documents d USING (document_id)
+            {joins}
+            WHERE {condition} {filters}
+            ORDER BY score DESC, c.chunk_id LIMIT %s
+        """)
+        keyword_hits = []
+        vector_hits = []
         with psycopg.connect(self.database_url, row_factory=dict_row) as conn:
-            register_vector(conn)
-            rows = conn.execute("""
-                SELECT c.chunk_id, c.document_id, c.chunk_index, c.page_number,
-                       c.start_char, c.end_char, c.content AS text, c.strategy,
-                       c.chunk_size, c.overlap, c.tokenizer_id, c.token_count, d.filename,
-                       jsonb_build_object('module', d.module, 'week', d.week,
-                           'title', d.title, 'document_type', d.document_type) AS metadata,
-                       e.embedding <=> %s AS distance
-                FROM embeddings e JOIN embedding_models m ON m.id = e.model_id
-                JOIN chunks c USING (chunk_id) JOIN documents d USING (document_id)
-                WHERE m.model = %s AND m.revision = %s AND m.dimensions = %s
-                    AND m.preprocessing = %s
-                ORDER BY distance, c.chunk_id LIMIT %s
-            """, (Vector(vector), *_model_key(query), top_k))
-            return [
-                SearchHit(DocumentChunk.model_validate(row), 1.0 - row["distance"])
-                for row in rows
-            ]
+            conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            if keywords is not None:
+                query = statement.format(
+                    score=sql.SQL("ts_rank_cd(to_tsvector('english', c.content), q.terms)"),
+                    joins=sql.SQL("CROSS JOIN plainto_tsquery('english', %s) AS q(terms)"),
+                    condition=sql.SQL("to_tsvector('english', c.content) @@ q.terms"),
+                    filters=sql.Composed(predicates),
+                )
+                rows = conn.execute(query, (keywords, *values.values(), limit))
+                keyword_hits = [SearchHit(DocumentChunk.model_validate(r), r["score"]) for r in rows]
+            if embedding is not None:
+                register_vector(conn)
+                query = statement.format(
+                    score=sql.SQL("1 - (e.embedding <=> %s)"),
+                    joins=sql.SQL("""JOIN embeddings e USING (chunk_id)
+                                     JOIN embedding_models m ON m.id = e.model_id"""),
+                    condition=sql.SQL("""m.model = %s AND m.revision = %s AND m.dimensions = %s
+                                         AND m.preprocessing = %s"""),
+                    filters=sql.Composed(predicates),
+                )
+                params = (Vector(vector), *_model_key(embedding), *values.values(), limit)
+                rows = conn.execute(query, params)
+                vector_hits = [SearchHit(DocumentChunk.model_validate(r), r["score"]) for r in rows]
+        return keyword_hits, vector_hits
