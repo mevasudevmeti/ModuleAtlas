@@ -1,0 +1,68 @@
+{
+  "split": "development",
+  "review_status": "provisional",
+  "origin": "AI-generated questions and proposed evidence, checked against rendered slides. Awaiting human review.",
+  "documents": [
+    {"filename": "L4_W5_Connectivity.pdf", "sha256": "b8e6598a42471322d61c49461fdbf586ce68db7d490cb5f1c165faaa354d1524", "module": "Smart Systems"},
+    {"filename": "W2_IoT systems architecture22.pdf", "sha256": "920fac23bce499677de0c78737563c22bfb4a0dacdace986505fec260a5b2d27", "module": "Smart Systems"},
+    {"filename": "Project_Planning_Lecture.pdf", "sha256": "44597f8c05861911f158bf26e1d8b727de6666654d673fd0d25ccc7e4a429d1c", "module": "Research Practice"}
+  ],
+  "questions": [
+    {
+      "id": "dev-01", "module": "Smart Systems", "category": "factual", "difficulty": "easy",
+      "question": "Which device type can be a network coordinator, FFD or RFD?",
+      "evidence": [
+        {"document": "L4_W5_Connectivity.pdf", "page": 17, "support": "The FFD can coordinate the network. The RFD cannot."}
+      ]
+    },
+    {
+      "id": "dev-02", "module": "Smart Systems", "category": "conceptual", "difficulty": "medium",
+      "question": "Why does the IoTWF edge computing layer filter data?",
+      "evidence": [
+        {"document": "W2_IoT systems architecture22.pdf", "page": 17, "support": "Filtering reduces unnecessary outgoing traffic before higher-layer processing."}
+      ]
+    },
+    {
+      "id": "dev-03", "module": "Smart Systems", "category": "cross-document", "difficulty": "hard",
+      "question": "Which MAC protocol requirements does the sensor network lecture list, and how can hidden nodes cause a collision at B?",
+      "evidence": [
+        {"document": "L4_W5_Connectivity.pdf", "page": 5, "support": "The list covers throughput efficiency, stability, access delay and power conservation."},
+        {"document": "W2_IoT systems architecture22.pdf", "page": 5, "support": "C cannot hear A and can transmit to B while A is transmitting to B."}
+      ]
+    },
+    {
+      "id": "dev-04", "module": "Research Practice", "category": "comparison", "difficulty": "medium",
+      "question": "How do research aims differ from objectives?",
+      "evidence": [
+        {"document": "Project_Planning_Lecture.pdf", "page": 14, "support": "The aim describes the intended outcome. Objectives describe how to achieve and measure it."}
+      ]
+    },
+    {
+      "id": "dev-05", "module": "Smart Systems", "category": "diagram", "difficulty": "medium",
+      "question": "In the star topology diagram, which colour identifies reduced function devices?",
+      "evidence": [
+        {"document": "L4_W5_Connectivity.pdf", "page": 15, "support": "The legend uses red circles for RFDs. This detail is visual."}
+      ]
+    },
+    {
+      "id": "dev-06", "module": "Research Practice", "category": "unanswerable", "difficulty": "easy",
+      "question": "What is the exact submission deadline for the project plan in 2032?",
+      "evidence": []
+    },
+    {
+      "id": "dev-07", "module": "Research Practice", "category": "comparison", "difficulty": "medium",
+      "question": "Why is the poor Gantt chart example unhelpful, and what scheduling detail should a useful chart show?",
+      "evidence": [
+        {"document": "Project_Planning_Lecture.pdf", "page": 32, "support": "The task names give too little detail for planning."},
+        {"document": "Project_Planning_Lecture.pdf", "page": 33, "support": "The chart should show activity dates, durations, overlaps and overall project dates."}
+      ]
+    },
+    {
+      "id": "dev-08", "module": "Smart Systems", "category": "factual", "difficulty": "easy",
+      "question": "Which IoTWF layer converts event-based data into query-based processing?",
+      "evidence": [
+        {"document": "W2_IoT systems architecture22.pdf", "page": 18, "support": "Layer 4, data accumulation, makes stored data available for queries."}
+      ]
+    }
+  ]
+}

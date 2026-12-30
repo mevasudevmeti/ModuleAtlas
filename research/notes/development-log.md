@@ -600,3 +600,20 @@ The smoke query “What is a star topology?” used POST /api/v1/search through 
 Keyword search matched two passages. Page 15 ranked second lexically and first by cosine, yielding a fused score of 1/62 + 1/61. The available native text on that slide is just the title. These are engineering checks on one previously seen example. No relevance labels or comparative quality conclusions were derived. The next milestone is to prepare manually reviewed page-level evidence for separate development and holdout retrieval evaluation.
 
 All 25 tests passed with local PostgreSQL and the cached model enabled. Coverage includes independent keyword execution, deterministic fusion, deduplication, filter combinations, invalid requests, empty results, embedding isolation and existing ingestion behaviour.
+
+### 2026-12-30 · Provisional development run for page-level retrieval evaluation
+
+The objective was to validate scoring and experiment isolation before human relevance review. The AI-generated development set proposes seven answerable questions and one unanswerable question. Candidate evidence was checked against rendered slides. Human review is pending. The holdout template is empty and no holdout measurements were made.
+
+The corpus contained 81 pages across connectivity, IoT architecture and project planning. Each configuration used a fresh temporary schema, the pinned Phase 3 MiniLM model and all three retrieval methods at K = 1, 3 and 5. The run recorded 288 queries. Source fingerprints and proposed evidence are in the development manifest. The README gives the reproduction command. The local report is data/evaluation/provisional-development.json.
+
+| Window and overlap | Chunks | Keyword Recall@3 | Vector Recall@3 | Hybrid Recall@3 |
+|---|---:|---:|---:|---:|
+| 800 characters, 0 | 83 | 0.286 | 1.000 | 1.000 |
+| 128 tokens, 0 | 83 | 0.286 | 1.000 | 1.000 |
+| 32 tokens, 0 | 150 | 0.143 | 0.929 | 0.929 |
+| 32 tokens, 8 | 168 | 0.143 | 0.857 | 0.857 |
+
+These values are provisional software checks on seven answerable drafts, with equal weight per question. For dev-03 the overlapping 32-token vector run returned connectivity pages 5, 5 and 4. Only the first page-5 result earned credit. The other required source, architecture page 5, fell outside the top three. For the diagram question a page match can still leave the answer inaccessible in native text. The sample is small, the questions were written with access to the sources and keyword search requires all surviving terms. No configuration was selected on this basis.
+
+All 30 tests passed with local model and database checks enabled. After evaluation, zero experiment schemas remained and the primary library held its original one document and 18 chunks. Next, obtain human review of development questions and evidence and prepare independent holdout judgments before reporting results.

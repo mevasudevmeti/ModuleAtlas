@@ -138,3 +138,27 @@ Omit the optional filters to search across the library. Module, week and documen
 Hybrid considers up to max(50, top_k) candidates per method. It merges duplicate chunk IDs and returns each contributing rank. Equal scores use ascending chunk ID for reproducibility. Keyword search works without loading MiniLM. English stemming and stop-word removal can yield an empty keyword result. Vector search can return weak matches even for unrelated queries.
 
 Each result includes rank, score and the source chunk with its text, filename, one-based page, metadata and character offsets. Scores have different meanings across methods. The response reports service latency including query encoding, database connection, search and fusion, excluding HTTP transfer. Where applicable it also reports the model revision and embedding time. Search returns passages without generating an answer.
+
+## Evaluate retrieval
+
+The evaluation runner builds a temporary PostgreSQL schema per chunking configuration and drops it after use. It calls the same retrieval service as the API. The configured database role needs permission to create schemas. Start the database, run migrations and cache MiniLM as described above. From backend, supply a directory containing the exact PDF versions listed in the development manifest.
+
+```sh
+HF_HUB_OFFLINE=1 uv run --offline python -m scripts.evaluate_retrieval \
+  --pdf-dir ../data/raw --allow-provisional \
+  --windows character:800:0 token:128:0 token:32:0 token:32:8 \
+  --strategies keyword vector hybrid --k 1 3 5 \
+  --output ../data/evaluation/development-smoke.json
+```
+
+Each window specifies unit, size and overlap. Choose a fresh output filename per run. JSON results include dataset and source fingerprints, model configuration, individual rankings, per-question scores, macro averages and latency. Files under data are ignored by Git. The runner reads only listed source files. Module labels describe questions and documents. Retrieval searches the full manifest corpus.
+
+### Review the evidence before research use
+
+The development manifest in research/evaluation/retrieval/development.json contains AI-generated drafts. For each question, check the original slides, wording, difficulty, supporting evidence and all acceptable one-based pages. For an unanswerable question, verify that the whole corpus lacks the answer and leave evidence empty. Each evidence entry can carry a relevance grade from 1 to 3, defaulting to 1. Record the human review in origin and change review_status to reviewed only after verification. Omit --allow-provisional for reviewed runs.
+
+The holdout manifest is an empty template. Prepare independent questions and review them before using --split holdout with a frozen configuration. The runner rejects provisional holdout data and questions sharing an ID or exact case-insensitive wording with the checked-in development set. Check paraphrases manually. A separate manifest can be supplied with --dataset.
+
+### Scoring convention
+
+K counts retrieved chunks. A source page earns credit once, at its first occurrence within K. Repeated chunks retain their rank positions. Recall divides distinct relevant pages found by all labelled relevant pages. Precision divides by K even for short result lists. Hit rate measures at least one match. MRR averages the reciprocal rank of the first match, using zero on a miss. nDCG uses exponential gains and logarithmic rank discounts. Metrics are averaged across answerable questions. Unanswerable questions contribute only to the empty-result rate. Inspect individual rankings for false matches. A page match alone cannot establish that a retrieved excerpt contains the answer.

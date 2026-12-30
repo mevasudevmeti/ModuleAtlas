@@ -28,14 +28,16 @@ def fuse(keyword: list[SearchHit], vector: list[SearchHit], top_k: int) -> list[
     ]
 
 
-def retrieve(request: SearchRequest) -> SearchResponse:
+def retrieve(request: SearchRequest, *, store: KnowledgeStore | None = None) -> SearchResponse:
     start = perf_counter()
     hybrid = request.strategy == "hybrid"
     limit = max(request.top_k, HYBRID_DEPTH) if hybrid else request.top_k
     embedding = None
     if request.strategy != "keyword":
         embedding = create_embedding_service().embed(request.query)
-    keyword, vector = KnowledgeStore().candidates(
+    if store is None:
+        store = KnowledgeStore()
+    keyword, vector = store.candidates(
         keywords=request.query if request.strategy != "vector" else None,
         embedding=embedding,
         filters=request,
