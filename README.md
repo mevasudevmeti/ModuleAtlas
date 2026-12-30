@@ -162,3 +162,35 @@ The holdout manifest is an empty template. Prepare independent questions and rev
 ### Scoring convention
 
 K counts retrieved chunks. A source page earns credit once, at its first occurrence within K. Repeated chunks retain their rank positions. Recall divides distinct relevant pages found by all labelled relevant pages. Precision divides by K even for short result lists. Hit rate measures at least one match. MRR averages the reciprocal rank of the first match, using zero on a miss. nDCG uses exponential gains and logarithmic rank discounts. Metrics are averaged across answerable questions. Unanswerable questions contribute only to the empty-result rate. Inspect individual rankings for false matches. A page match alone cannot establish that a retrieved excerpt contains the answer.
+
+## Ask questions with local citations
+
+The indexed passages provide the evidence for `POST /api/v1/ask`. This endpoint uses Ollama through the existing LLM provider interface. On macOS, install Ollama once with `brew install ollama`. Start it in a terminal with cloud features disabled.
+
+```sh
+OLLAMA_NO_CLOUD=1 OLLAMA_HOST=127.0.0.1:11434 ollama serve
+```
+
+In a second terminal, run `ollama pull qwen2.5:3b` once (about 1.9 GB). Start PostgreSQL, apply migrations and index your documents as above. From backend, run `uv sync --locked` and `uv run uvicorn app.main:app`. Use Swagger or send a JSON request from another terminal.
+
+```sh
+curl -sS http://127.0.0.1:8000/api/v1/ask \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"Which device can act as network coordinator, FFD or RFD?","module":"Smart Systems","strategy":"hybrid","top_k":5}'
+```
+
+The request accepts the search filters and defaults to hybrid retrieval with five candidates. The default response allows one cited claim. Set `max_claims` from 1 to 5 for comparisons. The service packs complete passages in rank order, skips identical text and passages under four words, and budgets UTF-8 bytes conservatively for the default Qwen model. The 8,192-token context reserves 512 tokens for output and 128 for chat formatting. The system instruction treats document text as untrusted. Each generated claim must reference a numbered passage and supply an exact quote. The server checks the quote against the source, allowing whitespace differences, then returns the original excerpt with page-relative character offsets. A second local call reviews each statement against its quote and the question. The same model can make mistakes in both roles. Inspect the excerpts to judge whether they fully support the generated statements. The four-word minimum suppresses short headings and can omit useful short definitions.
+
+| Status | Meaning |
+|---|---|
+| answered | All claims have matching source excerpts. Citation numbers map to the citations array. |
+| insufficient_evidence | No passage fit the context, the model returned no claims or the reviewer rejected a claim. |
+| unverified | The model returned an invalid draft, unknown source or unmatched quote. The draft is withheld. |
+
+The response includes retrieval, draft generation, verification and end-to-end latency. Token totals include the draft and all review calls. HTTP 503 indicates unavailable dependencies or incomplete generation. The regular chat route defaults to the mock provider. Settings for the answer route are in backend/.env.example. The Ollama client only connects to the loopback port. The mock provider is for software tests.
+
+With local models cached and both services running, execute the complete suite from backend.
+
+```sh
+RUN_OLLAMA_TESTS=1 RUN_DB_TESTS=1 RUN_LOCAL_EMBEDDINGS=1 HF_HUB_OFFLINE=1 uv run --offline python -m unittest discover -s tests
+```

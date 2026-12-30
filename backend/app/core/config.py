@@ -10,6 +10,13 @@ class Settings(BaseSettings):
 
     llm_provider: str = "mock"
 
+    rag_provider: str = "ollama"
+    ollama_model: str = "qwen2.5:3b"
+    ollama_port: int = Field(default=11434, ge=1, le=65535)
+    ollama_timeout_seconds: float = Field(default=90, gt=0)
+    context_tokens: int = Field(default=8192, ge=2048, le=32768)
+    answer_tokens: int = Field(default=512, gt=0, le=1024)
+
     embedding_provider: str = "local"
     embedding_batch_size: int = Field(default=16, gt=0)
 

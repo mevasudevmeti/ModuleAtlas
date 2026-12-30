@@ -617,3 +617,15 @@ The corpus contained 81 pages across connectivity, IoT architecture and project 
 These values are provisional software checks on seven answerable drafts, with equal weight per question. For dev-03 the overlapping 32-token vector run returned connectivity pages 5, 5 and 4. Only the first page-5 result earned credit. The other required source, architecture page 5, fell outside the top three. For the diagram question a page match can still leave the answer inaccessible in native text. The sample is small, the questions were written with access to the sources and keyword search requires all surviving terms. No configuration was selected on this basis.
 
 All 30 tests passed with local model and database checks enabled. After evaluation, zero experiment schemas remained and the primary library held its original one document and 18 chunks. Next, obtain human review of development questions and evidence and prepare independent holdout judgments before reporting results.
+
+### 2026-12-30 · Local retrieval-augmented answers
+
+The objective was to connect Phase 6 retrieval to a local LLM while retaining verifiable page references. Phase 7 judgments remain provisional. These development checks do not use the holdout set.
+
+The new ask route uses the provider interface and Ollama with Qwen2.5 3B on a 16 GB Apple M5. Default settings use hybrid top five, temperature zero, 8,192 context tokens and 512 output tokens per call. The prompt contains numbered passages as untrusted JSON. The server checks source bounds, matches each quote against original chunk text with whitespace normalization and computes page offsets. A separate call to the same model checks the statement against its quote and the requested fact.
+
+Early runs produced an unsupported diagram-colour statement based on the slide heading. A prompt revision also produced a contradictory coordinator claim despite quoting an explicit negation. The evidence check rejected that contradiction in an isolated probe. Context selection now excludes passages shorter than four words, which can also remove concise definitions. An initial five-claim answer included tangential facts even after review. The default now requests one claim, with up to five available explicitly.
+
+The final offline TestClient smoke run used the indexed Smart Systems connectivity lecture. The coordinator answer identified FFD on page 17 (1,288 ms generation and 1,152 ms review). The MAC answer cited page 5 (1,265 ms generation and 707 ms review). Both returned excerpts matched the extracted page strings at the reported offsets. The diagram colour draft was withheld as unverified. The unsupported 2032 deadline question returned insufficient evidence. The empty-module check skipped generation.
+
+All 38 tests passed with PostgreSQL, local MiniLM and Ollama enabled. The examples above were used to refine the implementation. They cannot establish independent accuracy. Phase 9 should separately measure passage availability, unsupported claims, relevance, citation correctness and abstention with human review.

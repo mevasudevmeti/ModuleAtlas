@@ -3,12 +3,18 @@ from app.services.llm.base import LLMService
 from app.services.llm.mock import MockLLMService
 
 
-def create_llm_service() -> LLMService:
+def create_llm_service(provider: str | None = None, *, schema: dict | None = None) -> LLMService:
     settings = get_settings()
 
-    if settings.llm_provider == "mock":
+    provider = provider or settings.llm_provider
+    if provider == "mock":
         return MockLLMService()
 
+    if provider == "ollama":
+        from app.services.llm.ollama import OllamaService
+
+        return OllamaService(settings, schema=schema)
+
     raise ValueError(
-        f"Unsupported LLM provider: {settings.llm_provider}"
+        f"Unsupported LLM provider: {provider}"
     )
